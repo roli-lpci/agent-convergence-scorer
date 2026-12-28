@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- Provision CPython 3.9 with uv on Ubuntu so CI keeps testing the minimum supported Python version.
 - Pin the composite Action Python setup to the immutable v7.0.0 commit.
 - Exact-match rate now measures the fraction of matching run pairs. The
   composite score and CLI threshold no longer change when the same outputs
