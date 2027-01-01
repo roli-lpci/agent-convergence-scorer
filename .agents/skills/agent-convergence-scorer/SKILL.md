@@ -54,6 +54,16 @@ printf '%s\n' '{"runs": ["same output", "same output"]}' \
   | uvx agent-convergence-scorer@0.3.0 --min-convergence 1.0 -
 ```
 
+This passes because the two outputs are identical. Do not use `1.0` as a strict
+check on large sets: scores are rounded to three decimals, so in 0.3.0 one
+different run among 1,334 or more can still pass. To require identical text in
+a `{"runs": [...]}` file named `runs.json`, use this. It exits `0` only when
+every run is the same, and `1` otherwise:
+
+```bash
+python3 -c 'import json, sys; sys.exit(len(set(json.load(open("runs.json"))["runs"])) != 1)'
+```
+
 Post-run receipt for parallel-agent results. The first line downloads an
 example file. Expect exit `3` and `"decision": "investigate"`, because the
 example scores 0.435:

@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Action example names the repository's current location.
 - The agent skill's commands now run in any folder with the published 0.3.0,
   and its receipt example downloads the file it needs.
+- Document that reported scores are rounded to three decimals, so a score or
+  limit of `1.0` does not prove that every run is identical in very large sets,
+  and show a strict check.
 - Update `pypa/gh-action-pypi-publish` to v1.14.3 in the PyPI publishing workflow.
 - Update `actions/download-artifact` to v8.0.2 in the PyPI publishing workflow.
 - Provision CPython 3.9 with uv on Ubuntu so CI keeps testing the minimum supported Python version.

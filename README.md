@@ -50,7 +50,7 @@ exit code: 0
 ```
 
 - `exact_match_rate` is 0.333 because one of the three possible pairs is identical.
-- `convergence_score` runs from 0 to 1. At 1, every run has the same text.
+- `convergence_score` runs from 0 to 1. Identical runs score 1.0. The score is rounded, so in a very large set 1.0 can also hide a difference. See [Check that every run is identical](#check-that-every-run-is-identical).
 - `divergence_point` shows that the runs agree on the first word and split on the second.
 - **Exit code 0 means the file was scored.** It does not mean the runs agree.
 
@@ -111,7 +111,7 @@ This prints the installed console script's version.
 
 Use `--min-convergence` to fail a job when the same public score reported in
 the JSON is below an inclusive threshold. This command passes because the
-score is exactly `1.0`:
+two outputs are identical, so the reported score is `1.0`:
 
 ```bash
 printf '%s\n' '{"runs": ["same output", "same output"]}' \
@@ -125,13 +125,35 @@ one field:
 "minimum_convergence": {"threshold": 0.8, "passed": false}
 ```
 
-The command exits `0` when the score is at least the threshold (including
+The command exits `0` when the reported score is at least the threshold (including
 equality), and `3` when it is below it. On a threshold failure it still writes
 valid JSON to stdout and writes a concise explanation to stderr, so CI can
 read `minimum_convergence.passed` without parsing human text. Without
 `--min-convergence`, output and exit behavior are unchanged. Invalid threshold
 values (including `NaN`, infinity, and values outside `[0, 1]`) are argparse
 usage errors with exit code `2`.
+
+The limit is compared with the reported score, which is rounded to three
+decimals. A score just below the limit can round up and pass.
+
+### Check that every run is identical
+
+`--min-convergence 1.0` is not a strict check for large sets. In 0.3.0, one
+different run among 1,334 or more can still report a `convergence_score` of
+`1.0` and pass. `exact_match_rate` is rounded too, and can report `1.0` with one
+different run among 4,000 or more. In smaller sets, `1.0` in either field means
+that all runs are identical.
+
+Version 0.3.0 has no option for a strict check. For a file shaped like
+`runs.json` above, this Python command works for any number of runs:
+
+```bash
+python3 -c 'import json, sys; sys.exit(len(set(json.load(open("runs.json"))["runs"])) != 1)'
+echo "exit code: $?"
+```
+
+It exits `0` only when every run has exactly the same text, and `1` otherwise.
+With the example `runs.json` it exits `1`.
 
 ### GitHub Action
 
@@ -211,7 +233,7 @@ Individual metrics are importable too: `exact_match_rate`, `token_overlap`, `div
 
 | Metric | Range | What it measures |
 |---|---|---|
-| `exact_match_rate` | `[0, 1]` | Fraction of all run pairs with byte-identical outputs. Unaffected by run order. |
+| `exact_match_rate` | `[0, 1]` | Fraction of all run pairs with byte-identical outputs, rounded to three decimals. Unaffected by run order. |
 | `token_metrics.jaccard` | `[0, 1]` | Token-set Jaccard of the first two runs (quick eyeball). |
 | `token_metrics.avg_overlap` | `[0, 1]` | Mean Jaccard over all `C(N,2)` pairs. Robust to N. |
 | `divergence_point.num_tokens_to_divergence` | `[0, min_len]` | First position where runs disagree. Late divergence = strong shared prefix. |
@@ -245,7 +267,8 @@ All exported scoring metrics reject `[]` with `ValueError`: no runs are not
 evidence of convergence. A single run remains the defined trivial case.
 For Jaccard overlap, two runs whose whitespace token sets are both empty have
 overlap `1.0`; this applies even if their original bytes differ (for example,
-`" "` and `"\t"`). Exact-match rate remains byte-exact. A
+`" "` and `"\t"`). Exact-match rate still
+compares the original text. A
 `divergence_point.diverges_at_token` of `null` means no token disagreement was
 found before the shortest run ended; it does not prove the full runs are byte
 identical, so prefix cases retain `null` in either direction.
