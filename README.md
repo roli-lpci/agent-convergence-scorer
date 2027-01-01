@@ -15,38 +15,69 @@ Hermes Labs is an agentic infrastructure company building the reliability layer 
 
 </div>
 
-Comparison is whitespace-lexical, not semantic (see [When not to use it](#when-not-to-use-it)).
+This tool compares wording, not meaning. It does not judge whether an answer is correct.
 
-## Post-run receipt for parallel agents
+## Try it in an empty folder
 
-For a thin, provider-independent post-run integration, the `receipt` command
-accepts structured parallel-agent results and emits a separately versioned
-machine-readable receipt. Its only decisions are `review` and `investigate`;
-`acceptance_authority` is always `false`.
+Did three runs of the same task give the same answer? This needs [uv](https://docs.astral.sh/uv/getting-started/installation/) and a macOS or Linux shell.
 
 ```bash
-agent-convergence-scorer receipt --min-convergence 0.6 examples/hermes_parallel_results.json
+cat > runs.json <<'JSON'
+{"runs": ["Refund approved.", "Refund approved.", "Refund denied."]}
+JSON
+uvx agent-convergence-scorer@0.3.0 runs.json
+echo "exit code: $?"
 ```
 
-Input must contain at least two results with unique non-empty `agent_id` values
-and string `output` fields. Extra metadata may remain in the upstream record:
+Output:
 
-```json
-{"results": [{"agent_id": "research-a", "output": "..."}, {"agent_id": "research-b", "output": "..."}]}
+```text
+{
+  "num_runs": 3,
+  "exact_match_rate": 0.333,
+  "token_metrics": {
+    "avg_overlap": 0.556,
+    "jaccard": 1.0
+  },
+  "convergence_score": 0.433,
+  "divergence_point": {
+    "diverges_at_token": "approved.",
+    "token_position": 1,
+    "num_tokens_to_divergence": 1
+  }
+}
+exit code: 0
 ```
 
-A passing threshold exits `0` and returns `review`; an unmet threshold still
-prints valid JSON, returns exit `3`, and returns `investigate`. Use the minimum
-only for expected reproducibility across same-task reruns. Do not use high
-convergence as success for ideation or diversity work, where convergence can
-instead indicate collapse. The receipt is lexical-output evidence only: it does
-not establish semantic agreement, correctness, or permission to accept, merge,
-deploy, or skip tests/review.
+- `exact_match_rate` is 0.333 because one of the three possible pairs is identical.
+- `convergence_score` runs from 0 to 1. At 1, every run has the same text.
+- `divergence_point` shows that the runs agree on the first word and split on the second.
+- **Exit code 0 means the file was scored.** It does not mean the runs agree.
 
-Use this when repeated runs of the same task return short, canonical answers and
-you need to spot output instability before it reaches users. It also exposes
-verbatim and lexical duplication in a fan-out. It cannot tell whether different
-wording expresses the same idea.
+To fail when the runs differ too much, set a minimum score:
+
+```bash
+uvx agent-convergence-scorer@0.3.0 --min-convergence 0.8 runs.json
+```
+
+This prints the same scores and **exits 3**, because 0.433 is below 0.8. Exit code 1 means the input file is missing or not in the expected format.
+
+Two answers can mean the same thing and still score 0. "Refund approved." and "Yes, we will return your money." share no words. Three identical wrong answers score 1.
+
+To use your own runs, replace the three strings in `runs.json`. To check runs in a GitHub workflow, use the [GitHub Action](#github-action).
+
+### With pip instead
+
+In the same folder, with Python 3.9 or later:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install agent-convergence-scorer==0.3.0
+agent-convergence-scorer runs.json
+```
+
+The examples below use this installed command. With uv, type `uvx agent-convergence-scorer@0.3.0` in place of `agent-convergence-scorer`. Keep the version, because uv can otherwise reuse an older copy.
 
 ## Pain
 
@@ -58,11 +89,7 @@ wording expresses the same idea.
 
 ## Install
 
-```bash
-python -m pip install agent-convergence-scorer
-```
-
-Or install the CLI from the [Hermes Labs Homebrew tap](https://github.com/hermes-labs-ai/homebrew-tap):
+Use the [pip steps above](#with-pip-instead) for the command and the Python library. Or install the command from the [Hermes Labs Homebrew tap](https://github.com/hermes-labs-ai/homebrew-tap):
 
 ```bash
 brew install hermes-labs-ai/tap/agent-convergence-scorer
@@ -78,31 +105,7 @@ agent-convergence-scorer --version
 
 This prints the installed console script's version.
 
-## Quick start
-
-```bash
-echo '{"runs": ["The capital is Paris.", "The capital is Paris.", "The capital is Lyon."]}' \
-  | agent-convergence-scorer -
-```
-
-Output:
-
-```json
-{
-  "num_runs": 3,
-  "exact_match_rate": 0.333,
-  "token_metrics": {
-    "avg_overlap": 0.733,
-    "jaccard": 1.0
-  },
-  "convergence_score": 0.536,
-  "divergence_point": {
-    "diverges_at_token": "paris.",
-    "token_position": 3,
-    "num_tokens_to_divergence": 3
-  }
-}
-```
+## Use it in CI
 
 ### Optional CI threshold
 
@@ -141,7 +144,7 @@ the reported lexical `convergence_score`, `exact_match_rate`, and runner-local
 - name: Produce repeated outputs for one prompt
   run: python scripts/run_eval.py > runs.json # replace with your eval command
 - id: convergence
-  uses: hermes-labs-ai/agent-convergence-scorer@v0.3.0
+  uses: roli-lpci/agent-convergence-scorer@v0.3.0
   with:
     input: runs.json
     min-convergence: "0.7"
@@ -154,11 +157,36 @@ normalized JSON fields. The action does not run your agents; it scores the
 the action still writes valid result JSON and exits `3`; it does not treat
 lexical convergence as correctness or approval of the underlying runs.
 
-Interpret:
+## Post-run receipt for parallel agents
 
-- `convergence_score = 0.536` — partial lexical consistency, not a correctness score.
-- `exact_match_rate = 0.333` — 1 of the 3 run pairs is byte-identical.
-- Divergence at token 3 — they agreed on the prefix "The capital is" then split.
+For a thin, provider-independent post-run integration, the `receipt` command
+accepts structured parallel-agent results and emits a separately versioned
+machine-readable receipt. Its only decisions are `review` and `investigate`;
+`acceptance_authority` is always `false`.
+
+Download the example file, then make a receipt from it:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/roli-lpci/agent-convergence-scorer/v0.3.0/examples/hermes_parallel_results.json
+uvx agent-convergence-scorer@0.3.0 receipt --min-convergence 0.6 hermes_parallel_results.json
+```
+
+**Expected: exit 3** and `"decision": "investigate"`. The three example outputs score 0.435, which is below 0.6.
+
+Input must contain at least two results with unique non-empty `agent_id` values
+and string `output` fields. Extra metadata may remain in the upstream record:
+
+```json
+{"results": [{"agent_id": "research-a", "output": "..."}, {"agent_id": "research-b", "output": "..."}]}
+```
+
+A passing threshold exits `0` and returns `review`; an unmet threshold still
+prints valid JSON, returns exit `3`, and returns `investigate`. Use the minimum
+only for expected reproducibility across same-task reruns. Do not use high
+convergence as success for ideation or diversity work, where convergence can
+instead indicate collapse. The receipt is lexical-output evidence only: it does
+not establish semantic agreement, correctness, or permission to accept, merge,
+deploy, or skip tests/review.
 
 ## Library usage
 
@@ -190,6 +218,11 @@ Individual metrics are importable too: `exact_match_rate`, `token_overlap`, `div
 | `convergence_score` | `[0, 1]` | Order-independent composite: `0.5 * exact_match + 0.3 * avg_overlap + 0.2 * div_distance_norm`. |
 
 ## When to use it
+
+Use this when repeated runs of the same task return short, canonical answers and
+you need to spot output instability before it reaches users. It also exposes
+verbatim and lexical duplication in a fan-out. It cannot tell whether different
+wording expresses the same idea.
 
 - Quick lexical consistency check for repeated short answers to the same task.
 - CI gate: fail if N reruns of a prompt drop below a calibrated threshold.
