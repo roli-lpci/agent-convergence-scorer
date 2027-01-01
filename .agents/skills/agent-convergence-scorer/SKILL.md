@@ -2,7 +2,7 @@
 name: agent-convergence-scorer
 description: Use when repeated runs of the same task produce short canonical answers and you need a lexical output-stability score, or when you need to find verbatim duplicates in a fan-out. Reports pairwise exact-match rate, Jaccard token overlap, divergence point, and a composite 0-1 score. Not semantic. Zero dependencies, no MCP.
 license: MIT
-compatibility: Requires Python 3.9+; installs via pip. Zero runtime dependencies (stdlib only).
+compatibility: Requires Python 3.9+; runs with uvx or installs via pip. Zero runtime dependencies (stdlib only).
 ---
 
 # agent-convergence-scorer
@@ -33,23 +33,34 @@ runs. Comparison is whitespace-lexical, not semantic.
 
 ## Quickstart
 
+These commands need [uv](https://docs.astral.sh/uv/) and work in any folder.
+Keep the version, because uv can otherwise reuse an older copy.
+
 ```bash
-pip install agent-convergence-scorer
 echo '{"runs": ["The capital is Paris.", "The capital is Paris.", "The capital is Lyon."]}' \
-  | agent-convergence-scorer -
+  | uvx agent-convergence-scorer@0.3.0 -
 ```
+
+Exit `0` means the input was scored. It does not mean the runs agree.
+
+Without uv, run `python -m pip install agent-convergence-scorer==0.3.0` in a
+virtual environment and use `agent-convergence-scorer` in place of
+`uvx agent-convergence-scorer@0.3.0`.
 
 CI threshold gate:
 
 ```bash
 printf '%s\n' '{"runs": ["same output", "same output"]}' \
-  | agent-convergence-scorer --min-convergence 1.0 -
+  | uvx agent-convergence-scorer@0.3.0 --min-convergence 1.0 -
 ```
 
-Post-run receipt for parallel-agent results:
+Post-run receipt for parallel-agent results. The first line downloads an
+example file. Expect exit `3` and `"decision": "investigate"`, because the
+example scores 0.435:
 
 ```bash
-agent-convergence-scorer receipt --min-convergence 0.6 examples/hermes_parallel_results.json
+curl -fsSLO https://raw.githubusercontent.com/roli-lpci/agent-convergence-scorer/v0.3.0/examples/hermes_parallel_results.json
+uvx agent-convergence-scorer@0.3.0 receipt --min-convergence 0.6 hermes_parallel_results.json
 ```
 
 ## Output shape
